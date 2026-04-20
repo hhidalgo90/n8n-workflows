@@ -1,0 +1,1041 @@
+{
+  "name": "Crear reels desde un video (patched: move-to-Procesados)",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "Parsear Clips (N×4 items) → Agrupar Clips (1 item) → Crear Carpeta Clips (1 carpeta)\n→ Distribuir Clips (N×4 items con folderId) → Loop\n  → Cortar con FFmpeg (salta si ya existe)\n  → Descargar Clip → Subir a Drive (nombre: instagram_01.mp4, etc.)\n  → Scripts Generados (nombre: instagram_01.txt, etc.)\n  → Volver al Loop",
+        "height": 240,
+        "width": 768,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -15856,
+        768
+      ],
+      "typeVersion": 1,
+      "id": "2ed11263-ca0f-43c5-ba35-f4f0267c6d24",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "content": "FLUJO DEL LOOP\n\nCortar con FFmpeg\n  → Extraer Audio del Clip\n  → Descargar Audio del Clip  \n  → Transcribir Clip (Whisper directo en el clip)\n  → Generar ASS (timestamps ya son 0-based)\n  → Quemar Subtítulos\n  → Descargar Clip → Subir a Drive",
+        "height": 192,
+        "width": 592
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -12752,
+        832
+      ],
+      "typeVersion": 1,
+      "id": "2ab1b9a6-7473-467c-9b47-b5c4e7f2e31d",
+      "name": "Sticky Note1"
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1Bu82zn-9pah70FeppbDAIscCiF7LmdJX",
+          "mode": "list",
+          "cachedResultName": "Youtube",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1Bu82zn-9pah70FeppbDAIscCiF7LmdJX"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "id": "b8eb1731-579b-4fa9-ae89-f91e25672ec8",
+      "name": "Google Drive Trigger",
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        -15200,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "08c51eed-98bc-429c-8e64-7ef10b843c87",
+      "name": "Descargar Video",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -14960,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const item = $input.all()[0];\nconst binaryKey = Object.keys(item.binary)[0];\nconst binaryData = item.binary[binaryKey];\nconst fileName = binaryData.fileName || 'video.mp4';\nconst baseName = fileName.replace(/\\.[^/.]+$/, '');\nconst tempDir = 'C:/n8n/';\nconst inputPath = tempDir + 'n8n_input_' + Date.now() + '_' + fileName;\nconst audioPath = tempDir + baseName + '_audio.wav';\n\nreturn [{\n  json: { inputPath, audioPath, fileName, baseName, tempDir },\n  binary: { data: binaryData }\n}];"
+      },
+      "id": "7b43cbf5-391f-452b-85b5-4324b34fda55",
+      "name": "Preparar Ruta Video",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -14704,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "write",
+        "fileName": "={{ $json.inputPath }}",
+        "options": {}
+      },
+      "id": "c9087ad7-da91-4333-b47e-05ab4b9ba81e",
+      "name": "Guardar Video en Disco",
+      "type": "n8n-nodes-base.readWriteFile",
+      "typeVersion": 1,
+      "position": [
+        -14448,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/extract-audio",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputPath\": \"{{ $json.inputPath }}\",\n  \"audioPath\": \"{{ $json.audioPath }}\"\n}",
+        "options": {}
+      },
+      "id": "f80d6923-629c-4e9c-9064-3b2b67aa4300",
+      "name": "Extraer Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -14192,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/file",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"path\": \"{{ $json.audioPath }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "5fffbf28-2bab-44f8-a95b-36d6fa812b90",
+      "name": "Descargar Audio",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -13936,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "whisper-1"
+            },
+            {
+              "name": "response_format",
+              "value": "verbose_json"
+            },
+            {
+              "name": "timestamp_granularities[]",
+              "value": "word"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "9a119811-ca02-4478-adf2-6da7eed20a70",
+      "name": "Transcribir con Whisper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -13680,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/chat/completions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"model\": \"gpt-4o\",\n  \"response_format\": { \"type\": \"json_object\" },\n  \"messages\": [\n    {\n      \"role\": \"system\",\n      \"content\": \"Eres experto en contenido viral. Analiza la transcripcion y encuentra 3-5 momentos para clips cortos virales. Responde SOLO con JSON valido: { \\\"clips\\\": [{ \\\"start\\\": \\\"00:00:10\\\", \\\"end\\\": \\\"00:00:55\\\", \\\"hook\\\": \\\"gancho atractivo\\\", \\\"descripcion\\\": \\\"de que trata\\\", \\\"scripts\\\": { \\\"youtube_shorts\\\": \\\"caption YT Shorts\\\", \\\"instagram_reels\\\": \\\"caption con hashtags\\\", \\\"tiktok\\\": \\\"caption viral\\\", \\\"linkedin\\\": \\\"caption profesional\\\" } }] }. Clips de 15-59 segundos en formato HH:MM:SS.\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"Transcripcion:\\n{{ $json.text }}\\n\\nDuracion: {{ $json.duration }} segundos\"\n    }\n  ]\n}",
+        "options": {}
+      },
+      "id": "769a739c-ed6a-43f5-a939-f9e0ed5ec7a1",
+      "name": "Detectar Momentos Clave",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -13424,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const response = $input.first().json;\n\nif (!response.choices || !response.choices[0]) {\n  throw new Error('GPT no devolvio choices: ' + JSON.stringify(response).substring(0, 300));\n}\nconst content = response.choices[0].message.content;\nif (!content) throw new Error('GPT devolvio contenido vacio.');\n\nlet parsed;\ntry { parsed = JSON.parse(content); } catch(e) {\n  throw new Error('Error parseando JSON: ' + e.message + '. Contenido: ' + content.substring(0, 300));\n}\nif (!parsed || !parsed.clips || parsed.clips.length === 0) {\n  throw new Error('GPT no encontro clips: ' + JSON.stringify(parsed).substring(0, 300));\n}\n\nconst inputPath = $('Preparar Ruta Video').first().json.inputPath;\nconst baseName = $('Preparar Ruta Video').first().json.baseName;\nconst tempDir = $('Preparar Ruta Video').first().json.tempDir;\n\nconst platforms = [\n  { key: 'youtube_shorts',   name: 'youtube_shorts' },\n  { key: 'instagram_reels',  name: 'instagram' },\n  { key: 'tiktok',           name: 'tiktok' },\n  { key: 'linkedin',         name: 'linkedin' }\n];\n\nconst result = [];\nparsed.clips.forEach((clip, idx) => {\n  const clipNum = String(idx + 1).padStart(2, '0');\n  const sharedOutputPath = tempDir + baseName + '_clip' + clipNum + '.mp4';\n  platforms.forEach(p => {\n    result.push({\n      json: {\n        ...clip,\n        clipIndex: idx + 1,\n        platformName: p.name,\n        platformScript: (clip.scripts && clip.scripts[p.key]) || '',\n        inputPath, baseName, tempDir,\n        sharedOutputPath,\n        outputFileName: p.name + '_' + clipNum + '.mp4',\n        scriptFileName: p.name + '_' + clipNum + '.txt'\n      }\n    });\n  });\n});\nreturn result;"
+      },
+      "id": "9f16db03-c73f-4dc4-94c4-2375485b618d",
+      "name": "Parsear Clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -13168,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = new Date();\nconst dd = String(now.getDate()).padStart(2, '0');\nconst mm = String(now.getMonth() + 1).padStart(2, '0');\nconst hh = String(now.getHours()).padStart(2, '0');\nconst min = String(now.getMinutes()).padStart(2, '0');\nconst folderName = 'clips_' + dd + '-' + mm + '_' + hh + '-' + min;\nconst clips = $input.all().map(item => item.json);\nreturn [{ json: { folderName, clips } }];"
+      },
+      "id": "ac4a5564-4bb6-4d93-b025-55f1943b1d21",
+      "name": "Agrupar Clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12912,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "resource": "folder",
+        "name": "={{ $json.folderName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "1Bu82zn-9pah70FeppbDAIscCiF7LmdJX",
+          "mode": "id",
+          "cachedResultName": "Youtube"
+        },
+        "options": {}
+      },
+      "id": "e93f44a1-76ac-4c7c-853c-5c42abf47dc0",
+      "name": "Crear Carpeta Clips",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -12656,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const folderId = $input.first().json.id;\nconst clips = $('Agrupar Clips').first().json.clips;\nreturn clips.map(clip => ({ json: { ...clip, folderId } }));"
+      },
+      "id": "5384bff0-2c1e-4a5c-90ee-3ee473076a0c",
+      "name": "Distribuir Clips",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -12400,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "id": "65c2e8b1-dcc1-4aa9-bb88-e2575e5c16e4",
+      "name": "Loop por Clips",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        -12144,
+        1536
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/cut",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputPath\": \"{{ $('Distribuir Clips').item.json.inputPath }}\",\n  \"outputPath\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath }}\",\n  \"start\": \"{{ $('Distribuir Clips').item.json.start }}\",\n  \"end\": \"{{ $('Distribuir Clips').item.json.end }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "39fb2287-4395-475c-a010-0980e476b4e7",
+      "name": "Cortar con FFmpeg",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11888,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/extract-audio",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"inputPath\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath }}\",\n  \"audioPath\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath.replace('.mp4', '_clip_audio.wav') }}\"\n}",
+        "options": {}
+      },
+      "id": "3687e7c0-b211-4fe2-ba12-dbc057a93f0d",
+      "name": "Extraer Audio del Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11632,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/file",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"path\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath.replace('.mp4', '_clip_audio.wav') }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "0a36e9c7-fb9f-440a-ac5a-9256c775f988",
+      "name": "Descargar Audio del Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11376,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.openai.com/v1/audio/transcriptions",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "openAiApi",
+        "sendBody": true,
+        "contentType": "multipart-form-data",
+        "bodyParameters": {
+          "parameters": [
+            {
+              "name": "model",
+              "value": "whisper-1"
+            },
+            {
+              "name": "response_format",
+              "value": "verbose_json"
+            },
+            {
+              "name": "timestamp_granularities[]",
+              "value": "word"
+            },
+            {
+              "parameterType": "formBinaryData",
+              "name": "file",
+              "inputDataFieldName": "data"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "940bd57e-f262-4b4e-9808-586cecd990c4",
+      "name": "Transcribir Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11120,
+        1168
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const currentItem = $('Distribuir Clips').item.json;\n\n// Usar la transcripción del CLIP (ya cortado) — timestamps 0-based, perfectamente sincronizados\nconst whisperData = $('Transcribir Clip').item.json;\nlet allWords = [];\nif (Array.isArray(whisperData.words)) {\n  allWords = whisperData.words;\n} else if (Array.isArray(whisperData.segments)) {\n  whisperData.segments.forEach(seg => {\n    if (Array.isArray(seg.words)) allWords = allWords.concat(seg.words);\n  });\n}\n\n// Los timestamps ya son relativos al clip (0 = inicio del clip) — sin offset\nconst words = allWords\n  .map(w => ({\n    word:  String(w.word || '').trim().replace(/[{}\\\\]/g, ''),\n    start: Math.max(0, w.start),\n    end:   Math.max(0, w.end)\n  }))\n  .filter(w => w.word.length > 0);\n\n// Convertir segundos a formato ASS H:MM:SS.cc\nfunction toASS(s) {\n  const h  = Math.floor(s / 3600);\n  const m  = Math.floor((s % 3600) / 60);\n  const se = Math.floor(s % 60);\n  const cs = Math.min(99, Math.round((s % 1) * 100));\n  return h + ':' + String(m).padStart(2,'0') + ':' + String(se).padStart(2,'0') + '.' + String(cs).padStart(2,'0');\n}\n\n// Agrupar en líneas de 4 palabras\nconst WORDS_PER_LINE = 4;\nconst lines = [];\nfor (let i = 0; i < words.length; i += WORDS_PER_LINE) {\n  lines.push(words.slice(i, i + WORDS_PER_LINE));\n}\n\n// Generar archivo ASS — estilo CapCut\nlet ass = '[Script Info]\\nScriptType: v4.00+\\nPlayResX: 1080\\nPlayResY: 1920\\nScaledBorderAndShadow: yes\\n\\n';\nass += '[V4+ Styles]\\n';\nass += 'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding\\n';\nass += 'Style: Default,Arial Black,72,&H00FFFFFF,&H000000FF,&H00000000,&HA0000000,-1,0,0,0,100,100,1,0,1,5,2,2,20,20,300,1\\n\\n';\nass += '[Events]\\nFormat: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text\\n';\n\nlines.forEach(lineWords => {\n  if (!lineWords.length) return;\n  lineWords.forEach((cw, wi) => {\n    const parts = lineWords.map((w, i) =>\n      i === wi\n        ? '{\\\\c&H00FFFF&\\\\3c&H000000&}' + w.word.toUpperCase() + '{\\\\r}'\n        : w.word.toUpperCase()\n    );\n    ass += 'Dialogue: 0,' + toASS(cw.start) + ',' + toASS(cw.end) + ',Default,,0,0,0,,' + parts.join(' ') + '\\n';\n  });\n});\n\n// Encodear en base64 para evitar problemas con saltos de línea en el HTTP body\nconst assContentB64 = Buffer.from(ass).toString('base64');\nreturn [{ json: { ...currentItem, assContentB64 } }];"
+      },
+      "id": "46cea531-39d7-44d9-ba47-b3eba4f4c3be",
+      "name": "Generar ASS",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11632,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/burn-subtitles",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"videoPath\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath }}\",\n  \"assContentB64\": \"{{ $json.assContentB64 }}\",\n  \"outputPath\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "41643388-ac8b-4d7f-996b-8b8d2addeacb",
+      "name": "Quemar Subtítulos",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11376,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "http://localhost:3456/file",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"path\": \"{{ $('Distribuir Clips').item.json.sharedOutputPath }}\"\n}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file"
+            }
+          }
+        }
+      },
+      "id": "570038e2-47f1-4700-944a-211c4d773b32",
+      "name": "Descargar Clip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11632,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "name": "={{ $('Distribuir Clips').item.json.outputFileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Distribuir Clips').item.json.folderId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "2ef97fe6-ee84-402d-93cc-2111acfef43d",
+      "name": "Subir Clip a Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -12144,
+        1424
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "createFromText",
+        "content": "={{ $('Distribuir Clips').item.json.platformScript }}",
+        "name": "={{ $('Distribuir Clips').item.json.scriptFileName }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "={{ $('Distribuir Clips').item.json.folderId }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "2d0cae1e-98ae-4997-9fcb-63bc6b7075fd",
+      "name": "Scripts Generados",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        -11888,
+        1424
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "aa159975-9ebc-41f1-b76b-8d20eb62536b",
+      "name": "Volver al Loop",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        -11632,
+        1424
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "take-first-after-loop",
+      "name": "Tomar 1 item (post-loop)",
+      "type": "n8n-nodes-base.limit",
+      "typeVersion": 1,
+      "position": [
+        -11888,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "q",
+              "value": "name = 'Procesados' and '1Bu82zn-9pah70FeppbDAIscCiF7LmdJX' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false"
+            },
+            {
+              "name": "fields",
+              "value": "files(id,name)"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "buscar-procesados",
+      "name": "Buscar Procesados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -11632,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const resp = $input.first().json;\nconst found = resp.files && resp.files[0] ? resp.files[0] : null;\nreturn [{\n  json: {\n    triggerFileId: $('Google Drive Trigger').first().json.id,\n    triggerFileName: $('Google Drive Trigger').first().json.name,\n    youtubeFolderId: '1Bu82zn-9pah70FeppbDAIscCiF7LmdJX',\n    procesadosId: found ? found.id : null,\n    exists: !!found\n  }\n}];"
+      },
+      "id": "normalizar-procesados",
+      "name": "Normalizar Procesados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -11376,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "cond-exists",
+              "leftValue": "={{ $json.exists }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-existe-procesados",
+      "name": "¿Existe Procesados?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        -11120,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://www.googleapis.com/drive/v3/files",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"name\": \"Procesados\",\n  \"mimeType\": \"application/vnd.google-apps.folder\",\n  \"parents\": [\"{{ $json.youtubeFolderId }}\"]\n}",
+        "options": {}
+      },
+      "id": "crear-procesados",
+      "name": "Crear Procesados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -10864,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const created = $input.first().json;\nconst prev = $('Normalizar Procesados').first().json;\nreturn [{\n  json: { ...prev, procesadosId: created.id, exists: true }\n}];"
+      },
+      "id": "capturar-id-procesados",
+      "name": "Capturar ID Procesados",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -10608,
+        1856
+      ]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "=https://www.googleapis.com/drive/v3/files/{{ $json.triggerFileId }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleDriveOAuth2Api",
+        "sendQuery": true,
+        "queryParameters": {
+          "parameters": [
+            {
+              "name": "addParents",
+              "value": "={{ $json.procesadosId }}"
+            },
+            {
+              "name": "removeParents",
+              "value": "={{ $json.youtubeFolderId }}"
+            },
+            {
+              "name": "fields",
+              "value": "id, parents"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "id": "mover-a-procesados",
+      "name": "Mover Source a Procesados",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [
+        -10352,
+        1728
+      ]
+    },
+    {
+      "parameters": {
+        "content": "# Post-Loop: Mover a /Procesados\n\nAl terminar el loop, buscamos (o creamos) la subcarpeta \"Procesados\" dentro de Youtube y movemos el video original. Esto saca el archivo del folder monitoreado y evita que el trigger vuelva a pescarlo.\n\n**Nota:** Ambos caminos del IF llegan al nodo \"Mover Source a Procesados\". n8n ejecuta una sola vez el nodo destino.",
+        "height": 240,
+        "width": 560,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "position": [
+        -11888,
+        1960
+      ],
+      "typeVersion": 1,
+      "id": "sticky-post-loop",
+      "name": "Sticky Post-Loop"
+    }
+  ],
+  "connections": {
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Descargar Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Video": {
+      "main": [
+        [
+          {
+            "node": "Preparar Ruta Video",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Preparar Ruta Video": {
+      "main": [
+        [
+          {
+            "node": "Guardar Video en Disco",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Guardar Video en Disco": {
+      "main": [
+        [
+          {
+            "node": "Extraer Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Audio": {
+      "main": [
+        [
+          {
+            "node": "Descargar Audio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Audio": {
+      "main": [
+        [
+          {
+            "node": "Transcribir con Whisper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir con Whisper": {
+      "main": [
+        [
+          {
+            "node": "Detectar Momentos Clave",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Detectar Momentos Clave": {
+      "main": [
+        [
+          {
+            "node": "Parsear Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parsear Clips": {
+      "main": [
+        [
+          {
+            "node": "Agrupar Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agrupar Clips": {
+      "main": [
+        [
+          {
+            "node": "Crear Carpeta Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Carpeta Clips": {
+      "main": [
+        [
+          {
+            "node": "Distribuir Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Distribuir Clips": {
+      "main": [
+        [
+          {
+            "node": "Loop por Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop por Clips": {
+      "main": [
+        [
+          {
+            "node": "Tomar 1 item (post-loop)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Cortar con FFmpeg",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Cortar con FFmpeg": {
+      "main": [
+        [
+          {
+            "node": "Extraer Audio del Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extraer Audio del Clip": {
+      "main": [
+        [
+          {
+            "node": "Descargar Audio del Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Audio del Clip": {
+      "main": [
+        [
+          {
+            "node": "Transcribir Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Transcribir Clip": {
+      "main": [
+        [
+          {
+            "node": "Generar ASS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generar ASS": {
+      "main": [
+        [
+          {
+            "node": "Quemar Subtítulos",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Quemar Subtítulos": {
+      "main": [
+        [
+          {
+            "node": "Descargar Clip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Descargar Clip": {
+      "main": [
+        [
+          {
+            "node": "Subir Clip a Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir Clip a Drive": {
+      "main": [
+        [
+          {
+            "node": "Scripts Generados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Scripts Generados": {
+      "main": [
+        [
+          {
+            "node": "Volver al Loop",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Volver al Loop": {
+      "main": [
+        [
+          {
+            "node": "Loop por Clips",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tomar 1 item (post-loop)": {
+      "main": [
+        [
+          {
+            "node": "Buscar Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Procesados": {
+      "main": [
+        [
+          {
+            "node": "Normalizar Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar Procesados": {
+      "main": [
+        [
+          {
+            "node": "¿Existe Procesados?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "¿Existe Procesados?": {
+      "main": [
+        [
+          {
+            "node": "Mover Source a Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Crear Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Crear Procesados": {
+      "main": [
+        [
+          {
+            "node": "Capturar ID Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Capturar ID Procesados": {
+      "main": [
+        [
+          {
+            "node": "Mover Source a Procesados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "tags": [],
+  "meta": {
+    "templateCredsSetupCompleted": true
+  },
+  "pinData": {}
+}
